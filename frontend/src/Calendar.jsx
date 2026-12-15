@@ -177,6 +177,33 @@ function Calendar() {
     }
   }
 
+  // Today: rooms free right now. Other dates: rooms with no bookings that day.
+  const nowMinutes = toMinutes(
+    currentTime.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    })
+  );
+
+  const availableCount = rooms.filter((room) => {
+    return !bookings.some((booking) => {
+      if (Number(booking.room_id) !== Number(room.id)) {
+        return false;
+      }
+
+      if (selectedDate !== today) {
+        return true;
+      }
+
+      return (
+        toMinutes(getTime(booking.start_utc)) <= nowMinutes &&
+        toMinutes(getTime(booking.end_utc)) > nowMinutes
+      );
+    });
+  }).length;
+
   const isToday = selectedDate === today;
 
   const nowPosition = getNowPosition();
@@ -232,6 +259,19 @@ function Calendar() {
 
         </div>
       </div>
+
+      {!loading && (
+        <div
+          className="available-badge"
+          data-testid="available-rooms-badge"
+        >
+          <strong>{availableCount}</strong>
+          <span>
+            of {rooms.length} rooms available
+            {isToday ? " now" : ""}
+          </span>
+        </div>
+      )}
 
       {error && (
         <div className="error-message">
