@@ -34,6 +34,21 @@
 
 /* CONTROLS */
 
+.available-badge {
+  display: inline-block;
+
+  margin-top: 8px;
+  padding: 4px 10px;
+
+  border-radius: 999px;
+
+  background: #dcfce7;
+  color: #166534;
+
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .controls {
   display: flex;
   align-items: center;
