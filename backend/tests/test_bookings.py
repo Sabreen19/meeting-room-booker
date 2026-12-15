@@ -1,5 +1,7 @@
 import sys
 import os
+import pytest
+from datetime import date, timedelta
 
 sys.path.append(
     os.path.dirname(
@@ -49,6 +51,69 @@ app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
 
 
+def future_date(days=1):
+    """Return a date relative to the day the tests are executed."""
+    return (date.today() + timedelta(days=days)).isoformat()
+
+
+@pytest.mark.parametrize("origin", [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+])
+@pytest.mark.parametrize("path", [
+    "/rooms",
+    f"/bookings?date={future_date(0)}",
+    f"/rooms/available?start={future_date(0)}T10:00:00%2B05:30"
+    f"&end={future_date(0)}T11:00:00%2B05:30&attendees=1",
+])
+def test_cors_get_requests(origin, path):
+    response = client.get(path, headers={"Origin": origin})
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert isinstance(response.json(), list)
+
+
+@pytest.mark.parametrize("origin", [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+])
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/bookings"),
+    ("DELETE", "/bookings/1"),
+])
+def test_cors_booking_preflight(origin, method, path):
+    response = client.options(path, headers={
+        "Origin": origin,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "content-type",
+    })
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert method in response.headers["access-control-allow-methods"]
+    assert "content-type" in response.headers["access-control-allow-headers"]
+
+
+def test_cors_rejects_untrusted_origin():
+    origin = "https://untrusted.example"
+    response = client.get("/rooms", headers={"Origin": origin})
+
+    assert "access-control-allow-origin" not in response.headers
+
+    preflight = client.options("/bookings", headers={
+        "Origin": origin,
+        "Access-Control-Request-Method": "POST",
+    })
+
+    assert preflight.status_code == 400
+    assert "access-control-allow-origin" not in preflight.headers
+
+
 # T1 - Valid booking
 def test_valid_booking():
 
@@ -69,8 +134,8 @@ def test_valid_booking():
             "title": "Team Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-05T10:00:00+05:30",
-            "end": "2026-09-05T11:00:00+05:30"
+            "start": f"{future_date(1)}T10:00:00+05:30",
+            "end": f"{future_date(1)}T11:00:00+05:30"
         }
     )
 
@@ -97,8 +162,8 @@ def test_overlapping_booking():
             "title": "First Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-06T10:00:00+05:30",
-            "end": "2026-09-06T11:00:00+05:30"
+            "start": f"{future_date(2)}T10:00:00+05:30",
+            "end": f"{future_date(2)}T11:00:00+05:30"
         }
     )
 
@@ -111,8 +176,8 @@ def test_overlapping_booking():
             "title": "Second Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-06T10:30:00+05:30",
-            "end": "2026-09-06T11:30:00+05:30"
+            "start": f"{future_date(2)}T10:30:00+05:30",
+            "end": f"{future_date(2)}T11:30:00+05:30"
         }
     )
 
@@ -143,8 +208,8 @@ def test_back_to_back_booking():
             "title": "First Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-07T10:00:00+05:30",
-            "end": "2026-09-07T11:00:00+05:30"
+            "start": f"{future_date(3)}T10:00:00+05:30",
+            "end": f"{future_date(3)}T11:00:00+05:30"
         }
     )
 
@@ -155,8 +220,8 @@ def test_back_to_back_booking():
             "title": "Second Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-07T11:00:00+05:30",
-            "end": "2026-09-07T12:00:00+05:30"
+            "start": f"{future_date(3)}T11:00:00+05:30",
+            "end": f"{future_date(3)}T12:00:00+05:30"
         }
     )
 
@@ -184,8 +249,8 @@ def test_one_minute_overlap():
             "title": "First Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-08T10:00:00+05:30",
-            "end": "2026-09-08T11:00:00+05:30"
+            "start": f"{future_date(4)}T10:00:00+05:30",
+            "end": f"{future_date(4)}T11:00:00+05:30"
         }
     )
 
@@ -198,8 +263,8 @@ def test_one_minute_overlap():
             "title": "One Minute Overlap",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-08T10:59:00+05:30",
-            "end": "2026-09-08T11:59:00+05:30"
+            "start": f"{future_date(4)}T10:59:00+05:30",
+            "end": f"{future_date(4)}T11:59:00+05:30"
         }
     )
 
@@ -226,8 +291,8 @@ def test_outside_office_hours():
             "title": "Early Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-09T08:00:00+05:30",
-            "end": "2026-09-09T09:00:00+05:30"
+            "start": f"{future_date(5)}T08:00:00+05:30",
+            "end": f"{future_date(5)}T09:00:00+05:30"
         }
     )
 
@@ -253,8 +318,8 @@ def test_duration_validation():
             "title": "Short Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-10T10:00:00+05:30",
-            "end": "2026-09-10T10:10:00+05:30"
+            "start": f"{future_date(6)}T10:00:00+05:30",
+            "end": f"{future_date(6)}T10:10:00+05:30"
         }
     )
 
@@ -267,8 +332,8 @@ def test_duration_validation():
             "title": "Long Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-10T10:00:00+05:30",
-            "end": "2026-09-10T15:00:00+05:30"
+            "start": f"{future_date(6)}T10:00:00+05:30",
+            "end": f"{future_date(6)}T15:00:00+05:30"
         }
     )
 
@@ -295,8 +360,8 @@ def test_attendees_exceed_capacity():
             "title": "Large Meeting",
             "booked_by": "Deeksha",
             "attendees": 5,
-            "start": "2026-09-11T10:00:00+05:30",
-            "end": "2026-09-11T11:00:00+05:30"
+            "start": f"{future_date(7)}T10:00:00+05:30",
+            "end": f"{future_date(7)}T11:00:00+05:30"
         }
     )
 
@@ -323,14 +388,15 @@ def test_timestamp_without_offset():
             "title": "No Timezone Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-12T10:00:00",
-            "end": "2026-09-12T11:00:00"
+            "start": f"{future_date(8)}T10:00:00",
+            "end": f"{future_date(8)}T11:00:00"
         }
     )
 
     assert response.status_code == 400
 
 
+# KAN-6 - Available rooms count changes with bookings
 # T9 - Same time, different rooms
 def test_same_time_different_rooms():
 
@@ -360,8 +426,8 @@ def test_same_time_different_rooms():
             "title": "Room A Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-13T10:00:00+05:30",
-            "end": "2026-09-13T11:00:00+05:30"
+            "start": f"{future_date(9)}T10:00:00+05:30",
+            "end": f"{future_date(9)}T11:00:00+05:30"
         }
     )
 
@@ -372,8 +438,8 @@ def test_same_time_different_rooms():
             "title": "Room B Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-13T10:00:00+05:30",
-            "end": "2026-09-13T11:00:00+05:30"
+            "start": f"{future_date(9)}T10:00:00+05:30",
+            "end": f"{future_date(9)}T11:00:00+05:30"
         }
     )
 
@@ -418,8 +484,8 @@ def test_available_rooms():
             "title": "Existing Meeting",
             "booked_by": "Deeksha",
             "attendees": 5,
-            "start": "2026-09-14T10:00:00+05:30",
-            "end": "2026-09-14T11:00:00+05:30"
+            "start": f"{future_date(10)}T10:00:00+05:30",
+            "end": f"{future_date(10)}T11:00:00+05:30"
         }
     )
 
@@ -428,8 +494,8 @@ def test_available_rooms():
     response = client.get(
         "/rooms/available",
         params={
-            "start": "2026-09-14T10:00:00+05:30",
-            "end": "2026-09-14T11:00:00+05:30",
+            "start": f"{future_date(10)}T10:00:00+05:30",
+            "end": f"{future_date(10)}T11:00:00+05:30",
             "attendees": 5
         }
     )
@@ -448,6 +514,30 @@ def test_available_rooms():
     assert small_room_response.json()["id"] not in room_ids
 
     assert available_room_id in room_ids
+
+def test_rooms_include_capacity_and_filter_by_min_capacity():
+    small = client.post("/rooms", json={"name": "KAN3 Small", "capacity": 3}).json()
+    large = client.post("/rooms", json={"name": "KAN3 Large", "capacity": 30}).json()
+
+    all_rooms = client.get("/rooms")
+    assert all_rooms.status_code == 200
+    by_id = {room["id"]: room for room in all_rooms.json()}
+    assert by_id[small["id"]]["capacity"] == 3
+    assert by_id[large["id"]]["capacity"] == 30
+
+    filtered = client.get("/rooms", params={"min_capacity": 10})
+    assert filtered.status_code == 200
+    ids = [room["id"] for room in filtered.json()]
+    assert large["id"] in ids
+    assert small["id"] not in ids
+    assert all(room["capacity"] >= 10 for room in filtered.json())
+
+    exact = client.get("/rooms", params={"min_capacity": 3}).json()
+    assert small["id"] in [room["id"] for room in exact]
+
+    assert client.get("/rooms", params={"min_capacity": 1000}).json() == []
+    assert client.get("/rooms", params={"min_capacity": 0}).status_code == 422
+
 
     # T11 - Get bookings by date
 def test_get_bookings_by_date():
@@ -471,8 +561,8 @@ def test_get_bookings_by_date():
             "title": "Later Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-15T14:00:00+05:30",
-            "end": "2026-09-15T15:00:00+05:30"
+            "start": f"{future_date(11)}T14:00:00+05:30",
+            "end": f"{future_date(11)}T15:00:00+05:30"
         }
     )
 
@@ -485,8 +575,8 @@ def test_get_bookings_by_date():
             "title": "Earlier Meeting",
             "booked_by": "Deeksha",
             "attendees": 2,
-            "start": "2026-09-15T10:00:00+05:30",
-            "end": "2026-09-15T11:00:00+05:30"
+            "start": f"{future_date(11)}T10:00:00+05:30",
+            "end": f"{future_date(11)}T11:00:00+05:30"
         }
     )
 
@@ -495,7 +585,7 @@ def test_get_bookings_by_date():
     response = client.get(
         "/bookings",
         params={
-            "date": "2026-09-15"
+            "date": f"{future_date(11)}"
         }
     )
 
@@ -515,8 +605,8 @@ def test_available_rooms_without_timezone():
     response = client.get(
         "/rooms/available",
         params={
-            "start": "2026-09-16T10:00:00",
-            "end": "2026-09-16T11:00:00",
+            "start": f"{future_date(12)}T10:00:00",
+            "end": f"{future_date(12)}T11:00:00",
             "attendees": 2
         }
     )
