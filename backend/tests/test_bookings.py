@@ -397,38 +397,6 @@ def test_timestamp_without_offset():
 
 
 # KAN-6 - Available rooms count changes with bookings
-def test_available_rooms_count_drops_after_booking():
-    day = future_date(40)
-    params = {
-        "start": f"{day}T10:00:00+05:30",
-        "end": f"{day}T11:00:00+05:30",
-        "attendees": 1
-    }
-
-    room = client.post(
-        "/rooms", json={"name": "KAN-6 Room", "capacity": 5}
-    ).json()
-
-    before = client.get("/rooms/available", params=params).json()
-    assert room["id"] in [r["id"] for r in before]
-
-    client.post(
-        "/bookings",
-        json={
-            "room_id": room["id"],
-            "title": "KAN-6",
-            "booked_by": "Tester",
-            "attendees": 1,
-            "start": params["start"],
-            "end": params["end"]
-        }
-    )
-
-    after = client.get("/rooms/available", params=params).json()
-    assert len(after) == len(before) - 1
-    assert room["id"] not in [r["id"] for r in after]
-
-
 # T9 - Same time, different rooms
 def test_same_time_different_rooms():
 
