@@ -181,6 +181,32 @@ function Calendar() {
 
   const nowPosition = getNowPosition();
 
+  // Today: rooms not in use right now. Other dates: rooms with no bookings.
+  const nowMinutes = toMinutes(
+    currentTime.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    })
+  );
+
+  const availableCount = rooms.filter((room) => {
+    const roomBookings = bookings.filter(
+      (booking) => Number(booking.room_id) === Number(room.id)
+    );
+
+    if (!isToday) {
+      return roomBookings.length === 0;
+    }
+
+    return !roomBookings.some(
+      (booking) =>
+        toMinutes(getTime(booking.start_utc)) <= nowMinutes &&
+        toMinutes(getTime(booking.end_utc)) > nowMinutes
+    );
+  }).length;
+
   const showNowLine =
     selectedDate === today && nowPosition !== null;
 
@@ -192,6 +218,20 @@ function Calendar() {
         <div className="heading">
           <h1>Meeting Room Booker</h1>
           <p>Times shown in India timezone</p>
+
+          {!loading && (
+            <span
+              className={
+                availableCount === 0
+                  ? "available-badge none"
+                  : "available-badge"
+              }
+              data-testid="available-rooms-badge"
+            >
+              {availableCount} of {rooms.length} rooms available
+              {isToday ? " now" : ""}
+            </span>
+          )}
         </div>
 
         <div className="controls">
